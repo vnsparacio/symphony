@@ -14,7 +14,7 @@ This directory contains the current Elixir/OTP implementation of Symphony, based
 ## How it works
 
 1. Polls the configured tracker for candidate work (included adapters: Linear, GitHub Issues, Jira
-   Cloud, Asana, and GitLab)
+   Cloud, Asana, GitLab, and Notion)
 2. Creates a workspace per issue
 3. Launches Codex in [App Server mode](https://developers.openai.com/codex/app-server/) inside the
    workspace
@@ -23,9 +23,9 @@ This directory contains the current Elixir/OTP implementation of Symphony, based
 
 During app-server sessions, the selected tracker adapter may advertise provider-native tools. The
 Linear serves `linear_graphql`, GitHub Issues serves `github_api`, Jira Cloud serves
-`jira_rest`, Asana serves `asana_api`, and GitLab serves `gitlab_api`. Symphony executes those
-tools with configured host-side auth and removes declared tracker-token environment variables from
-the Codex child, so the agent does not need a second tracker login.
+`jira_rest`, Asana serves `asana_api`, GitLab serves `gitlab_api`, and Notion serves `notion_api`.
+Symphony executes those tools with configured host-side auth and removes declared tracker-token
+environment variables from the Codex child, so the agent does not need a second tracker login.
 
 If a claimed issue moves to a terminal state (`Done`, `Closed`, `Cancelled`, or `Duplicate`),
 Symphony stops the active agent for that issue and cleans up matching workspaces.
@@ -293,6 +293,24 @@ codex:
 - Symphony reads project issues by IID and exposes route-safe `GL-<iid>` identifiers.
 - `gitlab_api` forwards raw GitLab REST requests with host-side auth and keeps configured tracker
   credentials and provider authentication aliases out of the Codex child.
+
+### Notion adapter
+
+- Config: use `tracker.kind: notion` with required `tracker.provider.data_source_id` and `repo`,
+  optional `runner` (default `Codex`), `endpoint`, `notion_version` and `properties`, and `api_key`
+  (defaults to `NOTION_API_KEY` and accepts `$VAR`). Set explicit `active_states` and
+  `terminal_states` that name the data source's `Status` options.
+- Scope and reads: tickets are rows of one data source, narrowed to one runner and one repo;
+  `issue.id` is the page ID and `issue.identifier` is the `Ticket ID`. `dispatchable` is read from
+  the data source's `Dispatchable` formula and is never re-derived. HTTP 429 is retried after
+  `Retry-After`.
+- Tool: `notion_api` is a closed set of actions, not a raw REST passthrough. A worker can update
+  its ticket's status and bookkeeping, append to its body, comment, read tickets in the same data
+  source, and file an unauthorized Backlog ticket. Writes to `Authorized`, `Runner`, `Route`,
+  `Project` and `Blocked by`, terminal statuses, archiving, and pages outside the data source are
+  refused.
+- Full profile, including what was checked against Notion's API reference:
+  [`docs/notion_adapter.md`](docs/notion_adapter.md).
 
 ## Web dashboard
 
